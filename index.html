@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>رحلة يوم الميلاد</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: #0f121f;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 10px;
+      padding: 10px;
+    }
+    .topbar {
+      width: min(820px, 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hud { display: flex; gap: 8px; }
+    .pill {
+      background: #19213d;
+      border: 2px solid #ff7597;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: bold;
+      color: #ffd166;
+    }
+    button {
+      background: #ff5285;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+    canvas {
+      width: min(820px, 100%);
+      height: auto;
+      aspect-ratio: 16 / 9;
+      border: 4px solid #3c4979;
+      border-radius: 18px;
+      background: #7bc9e2;
+      image-rendering: pixelated;
+    }
+    .controls { display: flex; gap: 14px; }
+    .controls button {
+      background: #232c54;
+      border: 2px solid #5268b5;
+      font-size: 20px;
+      padding: 12px 24px;
+      border-radius: 16px;
+    }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 13, 25, 0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 99;
+    }
+    .modal.show { display: flex; }
+    .card {
+      background: #1a1f38;
+      border: 3px solid #ff7597;
+      border-radius: 22px;
+      padding: 22px 18px;
+      max-width: 460px;
+      width: 100%;
+      text-align: center;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    .card h2 { margin: 0 0 10px; color: #ffd166; font-size: 21px; }
+    .poem {
+      font-size: 15px;
+      line-height: 1.95;
+      background: #232948;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid #ff7597;
+      white-space: pre-line;
+    }
+    .greet { font-size: 15px; font-weight: bold; color: #ffe66d; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="hud">
+      <div class="pill">الفلوس: <span id="coins">0</span> / 8</div>
+      <div class="pill">القلوب: <span id="lives">3</span></div>
+    </div>
+    <button id="restartBtn">إعادة</button>
+  </div>
+
+  <canvas id="game" width="800" height="450"></canvas>
+
+  <div class="controls">
+    <button id="rightBtn">▶</button>
+    <button id="jumpBtn">قفز ▲</button>
+    <button id="leftBtn">◀</button>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="card">
+      <h2 id="modalTitle">الهدية الكبيرة ليحيى</h2>
+      <div id="winBox">
+        <div class="poem">انت الغلا كله محد يساويك
+وانت جفن العين وانت نظرها
+تراني احبك واعشقك واغليك
+وش عاد تبغى بعد المحبه ذي كلها؟
+يكفيني إنك دنيتي يوم أناديك
+وأنت لروحي شمسها مع قمرها
+لو قلت أحبك، ما توفيك.. وتكفيك
+الروح لك دارٍ، وعينك سهرها</div>
+        <div class="greet">كل عام وانت بخير و الله يزود في عمرك من اعياده</div>
+      </div>
+      <div id="loseBox" style="display:none; color:#ffccd5; line-height:1.8;">
+        انتهت القلوب! اضغط تحت وحاول مرة ثانية للوصول للهدية.
+      </div>
+      <button id="modalBtn" style="margin-top:14px; width:150px;">إغلاق</button>
+    </div>
+  </div>
+
+  <script>
+    var canvas = document.getElementById('game');
+    var ctx = canvas.getContext('2d');
+    var modal = document.getElementById('modal');
+    var coinsEl = document.getElementById('coins');
+    var livesEl = document.getElementById('lives');
+
+    var platforms = [
+      { x: 0, y: 390, w: 800, h: 60 },
+      { x: 95, y: 315, w: 150, h: 20 },
+      { x: 300, y: 255, w: 170, h: 20 },
+      { x: 525, y: 315, w: 155, h: 20 },
+      { x: 615, y: 185, w: 145, h: 20 }
+    ];
+
+    var coinSpots = [
+      [140, 276], [195, 276],
+      [345, 216], [415, 216],
+      [565, 276], [625, 276],
+      [420, 350], [680, 146]
+    ];
+
+    var spikes = [
+      { x: 268, y: 374, w: 28, h: 16 },
+      { x: 500, y: 374, w: 28, h: 16 },
+      { x: 365, y: 239, w: 24, h: 16 }
+    ];
+
+    var player, coins, enemies, bigGift, keys, paused, collected, lives, invuln, mode, confetti, tick = 0;
+
+    function resetGame() {
+      player = { x: 36, y: 330, w: 36, h: 34, vx: 0, vy: 0, grounded: false, facing: 1 };
+      coins = coinSpots.map(function (pt) { return { x: pt[0], y: pt[1], taken: false }; });
+      enemies = [
+        { x: 315, y: 362, w: 28, h: 28, minX: 295, maxX: 485, speed: 1.4, dir: 1 },
+        { x: 550, y: 287, w: 28, h: 28, minX: 530, maxX: 652, speed: 1.1, dir: 1 }
+      ];
+      bigGift = { x: 705, y: 332, w: 56, h: 56, unlocked: false, opened: false };
+      keys = { left: false, right: false };
+      paused = false;
+      collected = 0;
+      lives = 3;
+      invuln = 0;
+      mode = 'win';
+      confetti = [];
+      coinsEl.textContent = '0';
+      livesEl.textContent = '3';
+      modal.classList.remove('show');
+    }
+
+    function openModal(nextMode) {
+      mode = nextMode;
+      paused = true;
+      var isWin = nextMode === 'win';
+      document.getElementById('modalTitle').textContent = isWin ? 'الهدية الكبيرة ليحيى' : 'انتهت القلوب';
+      document.getElementById('winBox').style.display = isWin ? 'block' : 'none';
+      document.getElementById('loseBox').style.display = isWin ? 'none' : 'block';
+      document.getElementById('modalBtn').textContent = isWin ? 'إغلاق' : 'حاول مرة ثانية';
+      modal.classList.add('show');
+    }
+
+    function jump() {
+      if (player.grounded && !paused) {
+        player.vy = -12.8;
+        player.grounded = false;
+      }
+    }
+
+    function overlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function hit() {
+      if (invuln > 0 || paused) return;
+      lives--;
+      livesEl.textContent = String(Math.max(0, lives));
+      if (lives <= 0) {
+        openModal('lose');
+      } else {
+        player.x = 36;
+        player.y = 330;
+        player.vx = 0;
+        player.vy = 0;
+        invuln = 60;
+      }
+    }
+
+    document.getElementById('restartBtn').onclick = resetGame;
+    document.getElementById('modalBtn').onclick = function () {
+      modal.classList.remove('show');
+      paused = false;
+      if (mode === 'lose') resetGame();
+    };
+    document.getElementById('jumpBtn').onclick = jump;
+
+    function bindDir(id, dir) {
+      var el = document.getElementById(id);
+      el.addEventListener('pointerdown', function () { keys[dir] = true; });
+      el.addEventListener('pointerup', function () { keys[dir] = false; });
+      el.addEventListener('pointerleave', function () { keys[dir] = false; });
+      el.addEventListener('pointercancel', function () { keys[dir] = false; });
+    }
+    bindDir('leftBtn', 'left');
+    bindDir('rightBtn', 'right');
+
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+      if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w') jump();
+    });
+    window.addEventListener('keyup', function (e) {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+    });
+
+    function update() {
+      tick++;
+      if (invuln > 0) invuln--;
+
+      confetti.forEach(function (p) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22;
+      });
+
+      if (paused) return;
+
+      enemies.forEach(function (en) {
+        en.x += en.speed * en.dir;
+        if (en.x <= en.minX || en.x + en.w >= en.maxX) en.dir *= -1;
+      });
+
+      player.vx = (keys.right ? 4.4 : 0) - (keys.left ? 4.4 : 0);
+      if (player.vx > 0) player.facing = 1;
+      if (player.vx < 0) player.facing = -1;
+
+      player.vy += 0.6;
+      player.x += player.vx;
+      player.y += player.vy;
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.w > 800) player.x = 800 - player.w;
+      player.grounded = false;
+
+      for (var i = 0; i < platforms.length; i++) {
+        var p = platforms[i];
+        if (player.x < p.x + p.w && player.x + player.w > p.x &&
+            player.y + player.h >= p.y && player.y + player.h <= p.y + p.h + player.vy + 4 &&
+            player.vy >= 0) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+        }
+      }
+
+      for (var s = 0; s < spikes.length; s++) {
+        var sp = spikes[s];
+        if (overlap(player, { x: sp.x + 4, y: sp.y + 4, w: sp.w - 8, h: sp.h - 4 })) hit();
+      }
+
+      for (var e = 0; e < enemies.length; e++) {
+        var en = enemies[e];
+        if (overlap(player, { x: en.x + 3, y: en.y + 3, w: en.w - 6, h: en.h - 6 })) hit();
+      }
+
+      for (var c = 0; c < coins.length; c++) {
+        var cn = coins[c];
+        if (!cn.taken && Math.hypot(player.x + 18 - (cn.x + 11), player.y + 17 - (cn.y + 11)) < 30) {
+          cn.taken = true;
+          collected++;
+          coinsEl.textContent = String(collected);
+          if (collected === coins.length) bigGift.unlocked = true;
+        }
+      }
+
+      if (bigGift.unlocked && !bigGift.opened && overlap(player, bigGift)) {
+        bigGift.opened = true;
+        paused = true;
+        var colors = ['#ff6b9d', '#ffd166', '#4cc9f0', '#52b788', '#ffffff'];
+        for (var k = 0; k < 60; k++) {
+          confetti.push({
+            x: bigGift.x + 28,
+            y: bigGift.y + 12,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -Math.random() * 9 - 3,
+            c: colors[k % colors.length]
+          });
+        }
+        setTimeout(function () { openModal('win'); }, 300);
+      }
+    }
+
+    function drawFlower(x, y) {
+      ctx.fillStyle = '#2d3142';
+      ctx.fillRect(x - 1, y - 16, 12, 16);
+      ctx.fillStyle = '#52b788';
+      ctx.fillRect(x + 2, y - 14, 6, 14);
+      ctx.fillRect(x - 6, y - 10, 6, 4);
+      ctx.fillRect(x + 8, y - 12, 6, 4);
+      ctx.fillStyle = '#2d3142';
+      ctx.fillRect(x - 3, y - 26, 16, 13);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y - 23, 10, 7);
+    }
+
+    function drawCat() {
+      if (invuln > 0 && Math.floor(invuln / 5) % 2 === 0) return;
+      ctx.save();
+      ctx.translate(player.x + 18, player.y + 17);
+      ctx.scale(player.facing, 1);
+      var wag = Math.sin(tick * 0.18) * 3;
+      ctx.fillStyle = '#2d3142';
+      ctx.fillRect(-22, 2 + wag * 0.4, 8, 6);
+      ctx.fillRect(-13, -20, 9, 9);
+      ctx.fillRect(4, -20, 9, 9);
+      ctx.fillStyle = '#ff99b8';
+      ctx.fillRect(-10, -17, 4, 5);
+      ctx.fillRect(7, -17, 4, 5);
+      ctx.fillStyle = '#2d3142';
+      ctx.fillRect(-15, -13, 30, 24);
+      ctx.fillStyle = '#f8f9fa';
+      ctx.fillRect(-7, 3, 14, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-9, -6, 6, 6);
+      ctx.fillRect(4, -6, 6, 6);
+      ctx.fillStyle = '#141829';
+      ctx.fillRect(-6, -5, 3, 4);
+      ctx.fillRect(7, -5, 3, 4);
+      ctx.fillStyle = '#ff8fab';
+      ctx.fillRect(-12, 1, 4, 3);
+      ctx.fillRect(9, 1, 4, 3);
+      ctx.restore();
+    }
+
+    function draw() {
+      var sky = ctx.createLinearGradient(0, 0, 0, 450);
+      sky.addColorStop(0, '#5a9ec9');
+      sky.addColorStop(1, '#c8e9f8');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 800, 450);
+
+      // أشعة شمس مائلة
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      for (var r = 0; r < 4; r++) {
+        var sx = 120 + r * 190;
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx + 85, 0);
+        ctx.lineTo(sx - 95, 390);
+        ctx.lineTo(sx - 180, 390);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // تلال خلفية
+      ctx.fillStyle = '#7eaac9';
+      ctx.beginPath();
+      ctx.moveTo(0, 390);
+      ctx.lineTo(130, 195);
+      ctx.lineTo(290, 390);
+      ctx.lineTo(470, 175);
+      ctx.lineTo(660, 390);
+      ctx.lineTo(800, 220);
+      ctx.lineTo(800, 390);
+      ctx.closePath();
+      ctx.fill();
+
+      // الكائن الطائر
+      var bobS = Math.sin(tick * 0.08) * 6;
+      ctx.save();
+      ctx.translate(420, 115 + bobS);
+      ctx.fillStyle = '#40916c';
+      ctx.fillRect(-7, -22, 6, 10);
+      ctx.fillRect(2, -24, 6, 12);
+      ctx.fillStyle = '#2d3142';
+      ctx.fillRect(-16, -14, 32, 30);
+      ctx.fillStyle = '#f1faee';
+      ctx.fillRect(-13, -11, 26, 24);
+      ctx.fillStyle = '#4895ef';
+      ctx.fillRect(-8, -2, 5, 4);
+      ctx.fillRect(4, -2, 5, 4);
+      ctx.restore();
+
+      for (var i = 0; i < platforms.length; i++) {
+        var p = platforms[i];
+        ctx.fillStyle = '#6b442a';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#2d3142';
+        ctx.fillRect(p.x, p.y, p.w, 3);
+        ctx.fillStyle = '#52b788';
+        ctx.fillRect(p.x, p.y + 3, p.w, 7);
+      }
+
+      drawFlower(155, 390);
+      drawFlower(385, 390);
+      drawFlower(595, 390);
+
+      for (var s = 0; s < spikes.length; s++) {
+        var sp = spikes[s];
+        ctx.fillStyle = '#e63946';
+        for (var t = 0; t < 3; t++) {
+          var bx = sp.x + t * 9;
+          ctx.beginPath();
+          ctx.moveTo(bx, sp.y + sp.h);
+          ctx.lineTo(bx + 4.5, sp.y);
+          ctx.lineTo(bx + 9, sp.y + sp.h);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      for (var e = 0; e < enemies.length; e++) {
+        var en = enemies[e];
+        ctx.fillStyle = '#2d3142';
+        ctx.fillRect(en.x, en.y, en.w, en.h);
+        ctx.fillStyle = '#9b5de5';
+        ctx.fillRect(en.x + 3, en.y + 3, en.w - 6, en.h - 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(en.x + 6, en.y + 9, 5, 5);
+        ctx.fillRect(en.x + 17, en.y + 9, 5, 5);
+        ctx.fillStyle = '#ff4d6d';
+        ctx.fillRect(en.x + 8, en.y + 11, 2, 2);
+        ctx.fillRect(en.x + 19, en.y + 11, 2, 2);
+      }
+
+      for (var c = 0; c < coins.length; c++) {
+        var cn = coins[c];
+        if (cn.taken) continue;
+        var bob = Math.sin(tick * 0.12 + cn.x * 0.05) * 4;
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(cn.x, cn.y + bob, 22, 22);
+        ctx.fillStyle = '#fff3b0';
+        ctx.fillRect(cn.x + 7, cn.y + 5 + bob, 8, 12);
+      }
+
+      var bounce = bigGift.unlocked && !bigGift.opened ? Math.abs(Math.sin(tick * 0.14)) * 6 : 0;
+      ctx.fillStyle = bigGift.unlocked ? '#e63946' : '#6c757d';
+      ctx.fillRect(bigGift.x, bigGift.y - bounce, bigGift.w, bigGift.h);
+      ctx.fillStyle = bigGift.unlocked ? '#4cc9f0' : '#adb5bd';
+      ctx.fillRect(bigGift.x + 22, bigGift.y - bounce, 12, bigGift.h);
+
+      drawCat();
+
+      for (var k = 0; k < confetti.length; k++) {
+        ctx.fillStyle = confetti[k].c;
+        ctx.fillRect(confetti[k].x, confetti[k].y, 6, 6);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    loop();
+  </script>
+</body>
+</html>
